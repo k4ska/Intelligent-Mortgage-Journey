@@ -74,7 +74,7 @@ extras** split, and what is mocked and how.
 | Backend    | Java + Spring Boot, REST + Server-Sent Events                        |
 | LLM        | OpenAI via [Spring AI](https://docs.spring.io/spring-ai/reference/) `ChatClient` (API key stays server-side) |
 | Database   | PostgreSQL in Docker with Flyway migrations; in-memory H2 for local development and tests |
-| Data       | Mock services: documents, interest rates, bank catalog; kv.ee listings read live (best effort) |
+| Data       | Published six-month Euribor (cached, with mock fallback); mock documents, fixed rates and bank catalog; kv.ee listings read live (best effort) |
 | Email      | Stored in our own database at first; [agentmail.to](https://agentmail.to) later |
 
 ---

@@ -3,6 +3,28 @@
 Short, dated entries. Newest first. One entry per decision that would otherwise get
 re-litigated.
 
+## 2026-12-05 - Automatically refreshed six-month Euribor
+
+- `RateService` reads the latest valid daily six-month Euribor observation from the
+  Deutsche Bundesbank SDMX API (series `BBIG1.D.D0.EUR.MMKT.EURIBOR.M06.BID._Z`).
+  The provider publishes delayed observations; daily Euribor data is subject to EMMI
+  terms of use, and commercial use requires the appropriate licence.
+- Spring scheduling refreshes the rate on startup and every six hours after each
+  attempt by default. A request has a five-second timeout. The last successful
+  observation is kept in memory; failures, invalid responses and older observations
+  do not replace it. Until the first successful fetch (including after a restart),
+  the configured fallback is used (2.1% by default).
+- The backend logs the published observation date, raw rate and rate applied to
+  calculations. The applied rate is rounded to two decimal places. Fixed-rate
+  examples remain mocked. The Docker default enables live retrieval;
+  standalone backend tests and the frontend mock API remain deterministic.
+- The existing affordability checks and new bank offers read the same rate provider.
+  Previously issued offers and saved charts retain their original values, including
+  during negotiations. New estimate charts use the cached rate; charts can now show
+  negative Euribor scenarios without changing the existing rate-plus-margin formula.
+- Root environment settings: `APP_EURIBOR_ENABLED`, `APP_EURIBOR_FALLBACK_PCT` and
+  `APP_EURIBOR_REFRESH_MS`. No new dependencies, database changes or API fields.
+
 ## 2026-11-23 - A saved kv.ee listing for the demo (#160)
 
 - kv.ee's bot check answers every request we make with 403, so a pasted link never
