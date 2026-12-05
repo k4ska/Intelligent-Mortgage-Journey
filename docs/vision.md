@@ -134,8 +134,11 @@ list to the user (for example, co-applicant documents only if there is a co-appl
 - One active property at a time, which the user can switch.
 - Several banks at once, with offers to compare.
 - Login with email and password; progress is saved per user.
-- **English** for now. Estonian is a planned later addition, so don't hard-code text in a
-  way that makes translation hard.
+- **English, Estonian and Russian** user interface, with English as the default.
+  Estonian is part of the original project plan, while Russian is included
+  as an additional usability improvement. The selected language is remembered
+  in the browser. Advisor replies, bank emails and other generated content
+  are not automatically translated.
 
 ### kv.ee listings (real, best effort)
 - When the user pastes a kv.ee link, the backend makes **one honest request** for that
@@ -194,7 +197,7 @@ story to demo.
 3. Comparing offers side by side.
 4. agentmail.to for real emails.
 5. The real Euribor value.
-6. Estonian language.
+6. Estonian and Russian language support for the user interface.
 
 ## What we keep from the form-based version
 

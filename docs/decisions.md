@@ -3,6 +3,33 @@
 Short, dated entries. Newest first. One entry per decision that would otherwise get
 re-litigated.
 
+## 2026-12-05 - English, Estonian and Russian frontend localization
+
+- The frontend supports English, Estonian and Russian through the centralized
+  `frontend/app/utils/copy.ts` translation dictionary.
+- Estonian language support was already planned in the project vision.
+  Russian is included as an additional usability improvement for
+  Russian-speaking users in Estonia.
+- English remains the default language. Users can switch between EN, ET
+  and RU using the language selector in the shared header.
+- The selected language is stored in browser local storage and persists
+  across page reloads and sessions.
+- Translations are reactive and switching languages does not reset
+  conversations, profile information, documents, drafts or bank offers.
+- Nuxt UI uses the selected locale. Dates and plural forms are localized,
+  including Russian grammatical plural forms through Intl.PluralRules.
+- Known document descriptions, chart titles, fixed offer conditions and
+  UI errors are translated at presentation time.
+- Known employment values, fixed bank email subject templates, generated
+  offer previews, system notifications, the initial advisor greeting and
+  fixed chart introductions are localized at presentation time.
+- AI-generated responses, actual bank email bodies, user messages and
+  unknown free-form values remain in their original language. Stored
+  conversation content and financial data are never modified by localization.
+- Existing advisor commands are preserved for mock-mode compatibility.
+- No new dependencies, backend changes, database migrations, API contract
+  changes or environment variables are required.
+
 ## 2026-11-23 - A saved kv.ee listing for the demo (#160)
 
 - kv.ee's bot check answers every request we make with 403, so a pasted link never
