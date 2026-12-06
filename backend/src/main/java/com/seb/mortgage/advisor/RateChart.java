@@ -40,8 +40,8 @@ public record RateChart(double loanAmount, int termYears, double marginPct, doub
 			AffordabilityCalculator calculator) {
 		List<Point> points = STEPS.stream()
 				.map(step -> {
-					// Euribor has been below zero, but a chart of a negative rate would only confuse.
-					double euribor = round2(Math.max(0, euriborToday + step));
+					// The reference rate and its scenarios may be negative.
+					double euribor = round2(euriborToday + step);
 					double rate = round2(euribor + marginPct);
 					return new Point(euribor, rate, round2(calculator.monthlyPayment(loan, rate, termYears)), step == 0);
 				})

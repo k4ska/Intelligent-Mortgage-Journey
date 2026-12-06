@@ -1,4 +1,3 @@
-
 # `docker compose up --build` runs the whole app: backend on :8080, frontend on :3000.
 # Set OPENAI_API_KEY in the environment (or a .env file next to this one) to use the
 # real OpenAI-backed agents; leave it unset and the backend falls back to the
@@ -17,6 +16,9 @@ services:
       APP_DAILY_TOKEN_BUDGET: ${APP_DAILY_TOKEN_BUDGET:-4500000}
       AGENT_REASONING_ADVISOR: ${AGENT_REASONING_ADVISOR:-low}
       AGENT_REASONING_VERIFIER: ${AGENT_REASONING_VERIFIER:-low}
+      APP_EURIBOR_ENABLED: ${APP_EURIBOR_ENABLED:-true}
+      APP_EURIBOR_FALLBACK_PCT: ${APP_EURIBOR_FALLBACK_PCT:-2.1}
+      APP_EURIBOR_REFRESH_MS: ${APP_EURIBOR_REFRESH_MS:-21600000}
       SPRING_PROFILES_ACTIVE: postgres
     depends_on:
       db:
