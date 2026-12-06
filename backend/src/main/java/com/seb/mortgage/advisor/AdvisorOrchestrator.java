@@ -48,7 +48,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class AdvisorOrchestrator {
 
-	static final String OFFLINE_REPLY = "The assistant is offline. Please add an API key.";
+	static final String OFFLINE_REPLY = AdvisorLanguage.EN.offlineReply();
 
 	/** How much of the conversation the advisor sees each turn, to keep prompts bounded. */
 	private static final int HISTORY_LIMIT = 40;
@@ -95,11 +95,15 @@ public class AdvisorOrchestrator {
 	}
 
 	public Flux<StreamEvent> send(UUID userId, String userText) {
+		return send(userId, userText, AdvisorLanguage.EN);
+	}
+
+	public Flux<StreamEvent> send(UUID userId, String userText, AdvisorLanguage language) {
 		List<Message> earlier = conversations.history(userId);
 		conversations.append(userId, Message.Role.USER, userText);
 		List<Message> visible = visible(earlier);
 		UserStatements stated = UserStatements.from(userTexts(visible), userText);
-		return turn(userId, visible, new UserMessage(userText), userText, stated, null);
+		return turn(userId, visible, new UserMessage(userText), userText, stated, null, language);
 	}
 
 	/**
@@ -110,6 +114,10 @@ public class AdvisorOrchestrator {
 	 * @throws NoSuchElementException if the user has no such thread
 	 */
 	public Flux<StreamEvent> assist(UUID userId, UUID threadId, String userText) {
+		return assist(userId, threadId, userText, AdvisorLanguage.EN);
+	}
+
+	public Flux<StreamEvent> assist(UUID userId, UUID threadId, String userText, AdvisorLanguage language) {
 		BankThreads.BankThread thread = bankThreads.find(userId, threadId).orElseThrow();
 		List<Message> earlier = conversations.history(userId);
 		conversations.append(userId, Message.Role.USER, userText, threadId);
@@ -118,7 +126,7 @@ public class AdvisorOrchestrator {
 		UserStatements stated = UserStatements.from(List.copyOf(said), userText);
 		said.add(userText);
 		return turn(userId, visible, new UserMessage(nextTo(thread.bank(), userText)), userText, stated,
-				new AdvisorTools.Inbox(thread, drafts, said));
+				new AdvisorTools.Inbox(thread, drafts, said), language);
 	}
 
 	/**
@@ -128,6 +136,10 @@ public class AdvisorOrchestrator {
 	 * @throws NoSuchElementException if the user has no such application
 	 */
 	public Flux<StreamEvent> applicationSent(UUID userId, UUID applicationId) {
+		return applicationSent(userId, applicationId, AdvisorLanguage.EN);
+	}
+
+	public Flux<StreamEvent> applicationSent(UUID userId, UUID applicationId, AdvisorLanguage language) {
 		List<BankThreads.BankThread> threads = bankThreads.ofApplication(userId, applicationId);
 		if (threads.isEmpty()) {
 			throw new NoSuchElementException("No such application");
@@ -137,7 +149,7 @@ public class AdvisorOrchestrator {
 				+ ". Each bank has already answered; their emails are in the JSON. Tell the user in a few short "
 				+ "lines what each bank said (an offer, a question or a decline), using only the figures in those "
 				+ "emails, and that they can read and answer each bank in the inbox, where you can explain an offer "
-				+ "or draft a reply with them.");
+				+ "or draft a reply with them.", language);
 	}
 
 	/**
@@ -148,6 +160,10 @@ public class AdvisorOrchestrator {
 	 * @throws IllegalStateException  if its offer isn't accepted
 	 */
 	public Flux<StreamEvent> offerAccepted(UUID userId, UUID threadId) {
+		return offerAccepted(userId, threadId, AdvisorLanguage.EN);
+	}
+
+	public Flux<StreamEvent> offerAccepted(UUID userId, UUID threadId, AdvisorLanguage language) {
 		BankThreads.BankThread accepted = bankThreads.find(userId, threadId).orElseThrow();
 		if (accepted.status() != EmailThread.Status.ACCEPTED) {
 			throw new IllegalStateException("This offer isn't accepted");
@@ -162,7 +178,7 @@ public class AdvisorOrchestrator {
 			note += " Their threads with " + names(others) + " are now closed. Offer to draft a short, polite "
 					+ "\"no thanks\" to each; they can ask you for it next to that bank's thread in the inbox.";
 		}
-		return noted(userId, "Accepted the offer from " + accepted.bank(), note);
+		return noted(userId, "Accepted the offer from " + accepted.bank(), note, language);
 	}
 
 	private static String names(List<BankThreads.BankThread> threads) {
@@ -175,12 +191,12 @@ public class AdvisorOrchestrator {
 	 * A turn for something that happened outside the chat: a note the user sees in the
 	 * conversation, and what the advisor is told in place of a user message.
 	 */
-	private Flux<StreamEvent> noted(UUID userId, String shown, String note) {
+	private Flux<StreamEvent> noted(UUID userId, String shown, String note, AdvisorLanguage language) {
 		List<Message> earlier = conversations.history(userId);
 		conversations.append(userId, Message.Role.SYSTEM, shown);
 		List<Message> visible = visible(earlier);
 		UserStatements stated = UserStatements.from(userTexts(visible), "");
-		return turn(userId, visible, new SystemMessage(note), note, stated, null);
+		return turn(userId, visible, new SystemMessage(note), note, stated, null, language);
 	}
 
 	/** How a message asked next to a bank's thread reads to the advisor. */
@@ -198,6 +214,10 @@ public class AdvisorOrchestrator {
 	 * @throws IllegalStateException            if the document isn't waiting to be read
 	 */
 	public Flux<StreamEvent> documentUploaded(UUID userId, UUID documentId) {
+		return documentUploaded(userId, documentId, AdvisorLanguage.EN);
+	}
+
+	public Flux<StreamEvent> documentUploaded(UUID userId, UUID documentId, AdvisorLanguage language) {
 		DocumentView document = documents.find(userId, documentId).orElseThrow();
 		if (document.status() != Document.Status.UPLOADED || !document.values().isEmpty()) {
 			throw new IllegalStateException("This document was already read");
@@ -217,7 +237,7 @@ public class AdvisorOrchestrator {
 			}
 			events.add(StreamEvent.documentStatus(reading.document()));
 			String note = uploadNote(reading);
-			return Flux.fromIterable(events).concatWith(turn(userId, visible, new SystemMessage(note), note, stated, null));
+			return Flux.fromIterable(events).concatWith(turn(userId, visible, new SystemMessage(note), note, stated, null, language));
 		}).subscribeOn(Schedulers.boundedElastic())
 				.onErrorResume(e -> {
 					log.warn("Reading the uploaded document failed", e);
@@ -255,16 +275,16 @@ public class AdvisorOrchestrator {
 	 */
 	private Flux<StreamEvent> turn(UUID userId, List<Message> visible,
 			org.springframework.ai.chat.messages.Message current, String currentText, UserStatements stated,
-			AdvisorTools.Inbox inbox) {
+			AdvisorTools.Inbox inbox, AdvisorLanguage language) {
 		// Tools push their events here while the reply is still streaming.
 		Sinks.Many<StreamEvent> toolEvents = Sinks.many().unicast().onBackpressureBuffer();
 		AdvisorTools tools = new AdvisorTools(userId, profile, property, listings, banks, loans, documents, phases,
 				stated, event -> toolEvents.emitNext(event, Sinks.EmitFailureHandler.busyLooping(Duration.ofSeconds(1))),
-				inbox).acceptedOffer(() -> bankThreads.accepted(userId));
+				inbox).acceptedOffer(() -> bankThreads.accepted(userId)).responseLanguage(language);
 		UUID threadId = inbox == null ? null : inbox.thread().threadId();
 
 		StringBuilder reply = new StringBuilder();
-		Flux<StreamEvent> text = replyText(userId, visible, current, tools)
+		Flux<StreamEvent> text = replyText(userId, visible, current, tools, language)
 				.map(piece -> {
 					// The first round's text turned out not to be the reply (#138): start it again.
 					if (AdvisorAgent.RESTART.equals(piece)) {
@@ -278,7 +298,7 @@ public class AdvisorOrchestrator {
 
 		return Flux.merge(text, toolEvents.asFlux())
 				// The verifier is a blocking call, so the end of the turn runs off the stream's thread.
-				.concatWith(Flux.defer(() -> finish(userId, threadId, reply.toString(), currentText, visible, tools))
+				.concatWith(Flux.defer(() -> finish(userId, threadId, reply.toString(), currentText, visible, tools, language))
 						.subscribeOn(Schedulers.boundedElastic()))
 				.onErrorResume(e -> {
 					log.warn("Advisor turn failed", e);
@@ -296,7 +316,7 @@ public class AdvisorOrchestrator {
 	 * talked about money. A rejected reply is replaced by the verifier's safe version.
 	 */
 	private Flux<StreamEvent> finish(UUID userId, UUID threadId, String reply, String userText,
-			List<Message> earlier, AdvisorTools tools) {
+			List<Message> earlier, AdvisorTools tools, AdvisorLanguage language) {
 		Long messageId = conversations.append(userId, Message.Role.ADVISOR, reply, threadId).getId();
 		// The first time the affordability check runs in the chat, its chart comes with it (#160).
 		RateChart automatic = threadId == null && earlier.stream().noneMatch(m -> m.getChartJson() != null)
@@ -305,14 +325,14 @@ public class AdvisorOrchestrator {
 			conversations.attachChart(messageId, objectMapper.writeValueAsString(tools.chartView()));
 		}
 		Flux<StreamEvent> chartEvent = automatic == null ? Flux.empty() : Flux.just(StreamEvent.chart(automatic.view()));
-		return chartEvent.concatWith(Flux.defer(() -> verify(userId, messageId, reply, userText, earlier, tools)));
+		return chartEvent.concatWith(Flux.defer(() -> verify(userId, messageId, reply, userText, earlier, tools, language)));
 	}
 
 	/** The end of {@link #finish}: the verifier's check of a flagged reply, then {@code done}. */
 	private Flux<StreamEvent> verify(UUID userId, Long messageId, String reply, String userText,
-			List<Message> earlier, AdvisorTools tools) {
+			List<Message> earlier, AdvisorTools tools, AdvisorLanguage language) {
 		VerifierAgent checker = verifier.getIfAvailable();
-		if (checker == null || reply.isBlank() || reply.equals(OFFLINE_REPLY)) {
+		if (checker == null || reply.isBlank() || reply.equals(language.offlineReply())) {
 			return Flux.just(StreamEvent.done(messageId));
 		}
 		try {
@@ -322,7 +342,7 @@ public class AdvisorOrchestrator {
 			if (numbers.passed() && money.isEmpty()) {
 				return Flux.just(StreamEvent.done(messageId));
 			}
-			VerifierAgent.Verdict verdict = checker.verify(task(userText, numbers), reply,
+			VerifierAgent.Verdict verdict = checker.verify(task(userText, numbers) + language.verificationInstruction(), reply,
 					factsJson(userId, userText, earlier, tools));
 			log.info("Advisor turn flagged (figures from nowhere: {}, money tools: {}): verifier {}",
 					numbers.unsupported(), money, verdict.approved()
@@ -373,13 +393,18 @@ public class AdvisorOrchestrator {
 	}
 
 	private Flux<String> replyText(UUID userId, List<Message> earlier,
-			org.springframework.ai.chat.messages.Message current, AdvisorTools tools) {
+			org.springframework.ai.chat.messages.Message current, AdvisorTools tools, AdvisorLanguage language) {
 		AdvisorAgent agent = advisor.getIfAvailable();
 		if (agent == null) {
-			return Flux.just(OFFLINE_REPLY);
+			return Flux.just(language.offlineReply());
 		}
-		return Flux.defer(() -> agent.reply(toPrompt(userId, earlier), current, () -> profileJson(userId), tools))
-				.onErrorResume(TokenBudgetExceededException.class, e -> Flux.just(OFFLINE_REPLY));
+		return Flux.defer(() -> {
+			// The same server-owned note is present in every act round and the final reply.
+			// It is not stored in history or added to the user's quoted financial statements.
+			List<org.springframework.ai.chat.messages.Message> prompt = new ArrayList<>(toPrompt(userId, earlier));
+			prompt.add(new SystemMessage(language.instruction()));
+			return agent.reply(prompt, current, () -> profileJson(userId), tools);
+		}).onErrorResume(TokenBudgetExceededException.class, e -> Flux.just(language.offlineReply()));
 	}
 
 	/** The part of the conversation the advisor sees, to keep prompts bounded. */

@@ -30,19 +30,19 @@ final class NumberCheck {
 	/** A number as written: digit groups with thousands separators, or plain digits, with an optional decimal part. */
 	private static final String NUMBER = "\\d{1,3}(?:[ \\u00a0\\u202f,.]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?";
 	/** "k" or "million" after a number; not the "m" of "m²". */
-	private static final String SCALE = "(?:\\s?(k|thousand|tuhat|m|mln|million)(?![\\w²]))?";
+	private static final String SCALE = "(?:\\s?(k|thousand|tuhat|tuhandet|тыс\\.?|тысяча|тысячи|тысяч|m|mln|million|млн\\.?|миллион|миллиона|миллионов)(?![\\w²]))?";
 	private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS;
 
 	private static final Pattern EURO_BEFORE = Pattern.compile("(?:€|\\beur\\b)\\s?(" + NUMBER + ")" + SCALE, FLAGS);
 	private static final Pattern EURO_AFTER = Pattern.compile(
-			"(" + NUMBER + ")" + SCALE + "\\s?(?:€|\\b(?:eur|euros?|eurot)\\b)", FLAGS);
+			"(" + NUMBER + ")" + SCALE + "\\s?(?:€|\\b(?:eur|euros?|eurot|euro|евро)\\b)", FLAGS);
 	private static final Pattern PERCENT = Pattern.compile(
-			"(" + NUMBER + ")\\s?(?:%|\\bper ?cent\\b|\\bprotsenti\\b)", FLAGS);
+			"(" + NUMBER + ")\\s?(?:%|\\bper ?cent\\b|\\bprotsent(?:i|a)?\\b|\\bпроцент(?:а|ов)?\\b)", FLAGS);
 	/** A range with the scale or sign written once, at the end: "€146–151k", "3–4%". */
 	private static final Pattern EURO_RANGE = Pattern.compile(
 			"(?:€|\\beur\\b)\\s?(" + NUMBER + ")\\s?[–-]\\s?(?:€\\s?)?(" + NUMBER + ")" + SCALE, FLAGS);
 	private static final Pattern PERCENT_RANGE = Pattern.compile(
-			"(" + NUMBER + ")\\s?[–-]\\s?(" + NUMBER + ")\\s?(?:%|\\bper ?cent\\b|\\bprotsenti\\b)", FLAGS);
+			"(" + NUMBER + ")\\s?[–-]\\s?(" + NUMBER + ")\\s?(?:%|\\bper ?cent\\b|\\bprotsent(?:i|a)?\\b|\\bпроцент(?:а|ов)?\\b)", FLAGS);
 	/** Any number in a source, with an optional "k" or "thousand" after it. */
 	private static final Pattern ANY = Pattern.compile("(" + NUMBER + ")" + SCALE, FLAGS);
 
@@ -141,7 +141,7 @@ final class NumberCheck {
 			return number;
 		}
 		return switch (scale.toLowerCase(Locale.ROOT)) {
-			case "k", "thousand", "tuhat" -> number.multiply(BigDecimal.valueOf(1_000));
+			case "k", "thousand", "tuhat", "tuhandet", "тыс", "тыс.", "тысяча", "тысячи", "тысяч" -> number.multiply(BigDecimal.valueOf(1_000));
 			default -> number.multiply(BigDecimal.valueOf(1_000_000));
 		};
 	}

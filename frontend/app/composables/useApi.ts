@@ -1,5 +1,6 @@
 import type { AgentStatus, ApplicationResult, ChartType, ChatMessage, ConversationSummary, DocumentType, DocumentView, InboxThread, InboxThreadDetail, Profile } from '~/types/api'
 import { mockAcceptOffer, mockAssist, mockChartTypes, mockChat, mockShowChart, mockDocuments, mockGetInbox, mockGetThread, mockLogin, mockLogout, mockMe, mockProfile, mockRegister, mockReplyToThread, mockSend, mockSubmitApplication, mockUploadDocument } from '~/mocks/advisor'
+import { language } from '~/utils/copy'
 import { mockListConversations, mockNewConversation, mockResetConversations, mockSelectConversation } from '~/mocks/conversations'
 
 export interface AuthUser { id: string; email: string }
@@ -49,22 +50,34 @@ export function useApi() {
     logout: (): Promise<void> => mock
       ? later(mockLogout)
       : request<void>('/auth/logout', { method: 'POST' }),
-    getChat: (): Promise<ChatMessage[]> => mock
-      ? later(mockChat)
-      : request<ChatMessage[]>('/chat'),
-    getConversations: (): Promise<ConversationSummary[]> => mock
-      ? later(mockListConversations)
-      : request<ConversationSummary[]>('/chat/conversations'),
-    newConversation: (): Promise<ConversationSummary> => mock
-      ? later(mockNewConversation)
-      : request<ConversationSummary>('/chat/conversations', { method: 'POST' }),
+    getChat: (): Promise<ChatMessage[]> => {
+      const selected = language.value
+      return mock
+        ? later(() => mockChat(selected))
+        : request<ChatMessage[]>('/chat', { query: { language: selected } })
+    },
+    getConversations: (): Promise<ConversationSummary[]> => {
+      const selected = language.value
+      return mock
+        ? later(() => mockListConversations(selected))
+        : request<ConversationSummary[]>('/chat/conversations', { query: { language: selected } })
+    },
+    newConversation: (): Promise<ConversationSummary> => {
+      const selected = language.value
+      return mock
+        ? later(() => mockNewConversation(selected))
+        : request<ConversationSummary>('/chat/conversations', { method: 'POST', query: { language: selected } })
+    },
     selectConversation: (id: string): Promise<void> => mock
       ? later(() => mockSelectConversation(id))
       : request<void>(`/chat/conversations/${encodeURIComponent(id)}/select`, { method: 'POST' }),
     // Wipes the user's conversation, profile, property, documents and bank emails.
-    resetChat: (): Promise<ChatMessage[]> => mock
-      ? later(mockResetConversations)
-      : request<ChatMessage[]>('/chat/reset', { method: 'POST' }),
+    resetChat: (): Promise<ChatMessage[]> => {
+      const selected = language.value
+      return mock
+        ? later(() => mockResetConversations(selected))
+        : request<ChatMessage[]>('/chat/reset', { method: 'POST', query: { language: selected } })
+    },
     /** The charts the buttons under the chat can show now; none until the loan is known (#160). */
     getChartTypes: (): Promise<ChartType[]> => mock
       ? later(mockChartTypes)
@@ -101,11 +114,17 @@ export function useApi() {
     acceptOffer: (threadId: string, emailId: string | number): Promise<unknown> => mock
       ? later(() => mockAcceptOffer(threadId, emailId))
       : request<unknown>(`/inbox/${encodeURIComponent(threadId)}/accept`, { method: 'POST', body: { emailId } }),
-    sendMessage: (input: ChatInput, signal?: AbortSignal): Promise<Response> => mock
-      ? later(() => mockSend(input))
-      : postStream('/chat/messages', typeof input === 'string' ? { text: input } : input, signal),
-    assistThread: (threadId: string, text: string, signal?: AbortSignal): Promise<Response> => mock
-      ? later(() => mockAssist(threadId, text))
-      : postStream(`/inbox/${encodeURIComponent(threadId)}/assist`, { text }, signal),
+    sendMessage: (input: ChatInput, signal?: AbortSignal): Promise<Response> => {
+      const selected = language.value
+      return mock
+        ? later(() => mockSend(input, selected))
+        : postStream('/chat/messages', { ...(typeof input === 'string' ? { text: input } : input), language: selected }, signal)
+    },
+    assistThread: (threadId: string, text: string, signal?: AbortSignal): Promise<Response> => {
+      const selected = language.value
+      return mock
+        ? later(() => mockAssist(threadId, text, selected))
+        : postStream(`/inbox/${encodeURIComponent(threadId)}/assist`, { text, language: selected }, signal)
+    },
   }
 }

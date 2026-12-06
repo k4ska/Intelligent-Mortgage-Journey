@@ -12,6 +12,15 @@ import org.junit.jupiter.params.provider.CsvSource;
 /** The number check behind the verifier on flagged turns (#67). */
 class NumberCheckTest {
 
+	@Test
+	void checksFinancialFiguresInAllSupportedLanguages() {
+		assertThat(NumberCheck.check("Ваш доход 5 тысяч евро, ставка 4 процента.", List.of("5000", "4")).passed()).isTrue();
+		assertThat(NumberCheck.check("Платёж 999 евро.", List.of("800")).unsupported()).containsExactly("999 евро");
+		assertThat(NumberCheck.check("Kuumakse 900 eurot ja intress 5 protsenti.", List.of("900", "5")).passed()).isTrue();
+		assertThat(NumberCheck.check("Ставка 9 процентов.", List.of("4")).unsupported()).containsExactly("9 процентов");
+	}
+
+
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', value = {
 			"€2,350 | 2350",

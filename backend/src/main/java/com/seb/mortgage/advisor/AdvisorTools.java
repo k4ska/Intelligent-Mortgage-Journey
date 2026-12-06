@@ -96,6 +96,8 @@ class AdvisorTools {
 	private final Consumer<StreamEvent> emit;
 	/** The bank thread an inbox turn is about (#80); null in the chat. */
 	private final Inbox inbox;
+	/** Selected language for this turn only (also used to check an email draft). */
+	private AdvisorLanguage responseLanguage = AdvisorLanguage.EN;
 	private final AffordabilityCalculator calculator = new AffordabilityCalculator();
 	/** The chart this turn showed, if any, to save with the reply (#130). */
 	private volatile RateChart chart;
@@ -123,7 +125,11 @@ class AdvisorTools {
 	/** Words that ask to apply, or say yes to the advisor's offer to (#128). */
 	private static final Pattern ASKS_TO_APPLY = Pattern.compile(
 			"\\b(apply|applying|application|banks?|send|submit|go ahead|yes|yeah|yep|sure|ok|okay|let'?s|please|"
-					+ "do it|jah)\\b", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
+					+ "do it|jah|sobib|nõus|näita(?:\\s+mulle)?(?:\\s+saadaolevaid)?\\s+panku|"
+					+ "(?:esitada|esita|saata|saada)\\s+(?:oma\\s+)?(?:kodu)?laenutaotlus\\p{L}*|taotleda\\s+kodulaenu|pankadele\\s+saata|"
+					+ "да|согласен|согласна|давайте|(?:подать|отправить)\\s+(?:мою\\s+)?заявку|"
+					+ "оформить\\s+(?:ипотеку|жилищный\\s+кредит)|покаж(?:и|ите)(?:\\s+мне)?(?:\\s+доступные)?\\s+банки)\\b",
+			Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS);
 
 	/** Tools that only work next to a bank thread in the inbox. */
 	static final Set<String> INBOX_TOOLS = Set.of("draftReply");
@@ -326,10 +332,13 @@ class AdvisorTools {
 	private void inferNoneFacts(List<FieldUpdate> updates) {
 		List<String[]> facts = List.of(
 				new String[] { "monthlyDebtPayments", "no monthly debt payments", "no monthly debts",
-						"no other loans", "no debt payments" },
+						"no other loans", "no debt payments", "mul ei ole laene", "mul pole laene",
+						"laenud puuduvad", "laene ei ole", "нет кредитов", "кредитов нет", "нет других кредитов", "нет платежей по кредитам" },
 				new String[] { "creditCardLimits", "no credit cards", "no credit card",
-						"no credit cards or overdrafts", "no overdrafts" },
-				new String[] { "dependants", "no dependants", "no children", "no kids" });
+						"no credit cards or overdrafts", "no overdrafts", "mul ei ole krediitkaarte", "mul pole krediitkaarte",
+						"krediitkaardid puuduvad", "krediitkaarte ei ole", "нет кредитных карт", "кредитных карт нет", "нет овердрафта" },
+				new String[] { "dependants", "no dependants", "no children", "no kids", "mul ei ole lapsi", "mul pole lapsi",
+						"mul ei ole ülalpeetavaid", "ülalpeetavad puuduvad", "lapsi ei ole", "нет детей", "детей нет", "нет иждивенцев", "иждивенцев нет" });
 		for (String[] fact : facts) {
 			String key = fact[0];
 			boolean already = updates.stream().anyMatch(update -> key.equals(update.key()));
@@ -338,7 +347,7 @@ class AdvisorTools {
 			}
 			for (int i = 1; i < fact.length; i++) {
 				String quote = fact[i];
-				if (stated.containsQuote(quote)) {
+				if (stated.saidNow(quote)) {
 					updates.add(new FieldUpdate(key, "0", quote));
 					break;
 				}
@@ -379,6 +388,12 @@ class AdvisorTools {
 				yield describe(checked);
 			}
 		};
+	}
+
+	/** Set once on the per-turn tools, before the model runs. */
+	AdvisorTools responseLanguage(AdvisorLanguage language) {
+		this.responseLanguage = language;
+		return this;
 	}
 
 	/** Lets charts show the offer the user accepted instead of the estimate (#160). */
@@ -720,7 +735,7 @@ class AdvisorTools {
 	String showBankPicker(@ToolParam(description = "The user's own words from their latest message asking to "
 			+ "apply or go to the banks, or saying yes to it") String quote) {
 		// The prompt alone didn't stop it opening after an unrelated message (#128).
-		if (!stated.saidNow(quote) || !ASKS_TO_APPLY.matcher(quote).find()) {
+		if (!stated.saidNow(quote) || !ASKS_TO_APPLY.matcher(quote).find() || stated.declinesApplicationNow()) {
 			return "Not shown: the user's latest message doesn't ask to apply. Don't open the bank picker on "
 					+ "your own; if it fits, ask whether they'd like to send their application to the banks.";
 		}
@@ -749,7 +764,8 @@ class AdvisorTools {
 			user to edit and send themselves. Call it when the user asks for help answering the
 			bank (a question, a lower margin, a polite "no thanks"). Write the whole email: short,
 			polite and calm, in the user's voice, using only figures from the bank's emails, the
-			profile and the user's own words. End with "Best regards" and no name, and leave no
+			profile and the user's own words. Use the application-selected response language. End with
+			"Best regards" or its equivalent in that language, no name, and leave no
 			gaps in square brackets like [Your name]. You never send anything yourself.""")
 	String draftReply(@ToolParam(description = "The email body, ready to edit and send") String body) {
 		if (inbox == null) {
@@ -765,9 +781,9 @@ class AdvisorTools {
 		}
 		if (PLACEHOLDER.matcher(body).find()) {
 			return "Not drafted: it has a gap in square brackets for the user to fill in. Write the whole email "
-					+ "without one, and end with \"Best regards\" and no name.";
+					+ "without one, and end with an appropriate closing in the selected language and no name.";
 		}
-		ReplyDrafts.Checked checked = inbox.drafts().check(userId, thread, body.strip(), inbox.said());
+		ReplyDrafts.Checked checked = inbox.drafts().check(userId, thread, body.strip(), inbox.said(), responseLanguage);
 		if (!checked.passed()) {
 			return "Not drafted: " + checked.problem() + ". Draft it again with only those figures, or none.";
 		}

@@ -446,12 +446,12 @@ test('localizes fixed system notifications and preserves their dynamic values', 
   )
 })
 
-test('localizes fixed advisor messages but preserves generated responses', () => {
+test('preserves saved greetings and generated replies while localizing chart introductions', () => {
   setLanguage('ru')
 
   assert.equal(
     localizeFixedAdvisorMessage('Hi, how can I help you?'),
-    'Здравствуйте! Чем могу помочь?',
+    'Hi, how can I help you?',
   )
 
   assert.equal(
@@ -464,14 +464,19 @@ test('localizes fixed advisor messages but preserves generated responses', () =>
   setLanguage('et')
 
   assert.equal(
-    localizeFixedAdvisorMessage('Hi, how can I help you?'),
-    'Tere! Kuidas saan sind aidata?',
+    localizeFixedAdvisorMessage('Здравствуйте! Чем могу помочь?'),
+    'Здравствуйте! Чем могу помочь?',
+  )
+
+  assert.equal(
+    localizeFixedAdvisorMessage('Here is how your monthly payment would change if Euribor goes up or down.'),
+    'Siin on näha, kuidas sinu kuumakse Euribori tõustes või langedes muutuks.',
   )
 
   setLanguage('en')
 
   assert.equal(
-    localizeFixedAdvisorMessage('Hi, how can I help you?'),
-    'Hi, how can I help you?',
+    localizeFixedAdvisorMessage('Tere! Kuidas saan sind aidata?'),
+    'Tere! Kuidas saan sind aidata?',
   )
 })

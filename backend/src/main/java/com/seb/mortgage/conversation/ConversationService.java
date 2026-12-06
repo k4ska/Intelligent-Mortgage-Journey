@@ -1,5 +1,6 @@
 package com.seb.mortgage.conversation;
 
+import com.seb.mortgage.advisor.AdvisorLanguage;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,7 +42,12 @@ public class ConversationService {
 	 */
 	@Transactional
 	public List<Message> history(UUID userId) {
-		return messages.findChatWithThreadMessages(conversationFor(userId).getId(), userId);
+		return history(userId, AdvisorLanguage.EN);
+	}
+
+	@Transactional
+	public List<Message> history(UUID userId, AdvisorLanguage language) {
+		return messages.findChatWithThreadMessages(conversationFor(userId, language).getId(), userId);
 	}
 
 	/** The open chat; the first one is created with the greeting if needed. */
@@ -53,7 +59,12 @@ public class ConversationService {
 	/** The user's chats, most recently updated first. */
 	@Transactional
 	public List<Summary> list(UUID userId) {
-		UUID selected = conversationFor(userId).getId();
+		return list(userId, AdvisorLanguage.EN);
+	}
+
+	@Transactional
+	public List<Summary> list(UUID userId, AdvisorLanguage language) {
+		UUID selected = conversationFor(userId, language).getId();
 		return conversations.findByUserIdOrderByUpdatedAtDescCreatedAtDesc(userId).stream()
 				.map(conversation -> summary(conversation, conversation.getId().equals(selected)))
 				.toList();
@@ -65,11 +76,16 @@ public class ConversationService {
 	 */
 	@Transactional
 	public Summary create(UUID userId) {
-		Conversation current = conversationFor(userId);
+		return create(userId, AdvisorLanguage.EN);
+	}
+
+	@Transactional
+	public Summary create(UUID userId, AdvisorLanguage language) {
+		Conversation current = conversationFor(userId, language);
 		if (messages.countByConversationId(current.getId()) <= 1) {
 			return summary(current, true);
 		}
-		Conversation created = createWithGreeting(userId);
+		Conversation created = createWithGreeting(userId, language);
 		activeConversations.findById(userId).ifPresentOrElse(
 				active -> active.select(created.getId()),
 				() -> activeConversations.save(new ActiveConversation(userId, created.getId())));
@@ -152,18 +168,22 @@ public class ConversationService {
 	}
 
 	private Conversation conversationFor(UUID userId) {
+		return conversationFor(userId, AdvisorLanguage.EN);
+	}
+
+	private Conversation conversationFor(UUID userId, AdvisorLanguage language) {
 		return activeConversations.findById(userId)
 				.flatMap(active -> conversations.findByIdAndUserId(active.getConversationId(), userId))
 				.orElseGet(() -> {
-					Conversation created = createWithGreeting(userId);
+					Conversation created = createWithGreeting(userId, language);
 					activeConversations.save(new ActiveConversation(userId, created.getId()));
 					return created;
 				});
 	}
 
-	private Conversation createWithGreeting(UUID userId) {
+	private Conversation createWithGreeting(UUID userId, AdvisorLanguage language) {
 		Conversation created = conversations.save(new Conversation(userId));
-		messages.save(new Message(created.getId(), Message.Role.ADVISOR, GREETING));
+		messages.save(new Message(created.getId(), Message.Role.ADVISOR, language.greeting()));
 		return created;
 	}
 }

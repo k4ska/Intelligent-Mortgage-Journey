@@ -3,6 +3,30 @@
 Short, dated entries. Newest first. One entry per decision that would otherwise get
 re-litigated.
 
+## 2026-12-06 - Multilingual advisor conversations
+
+- The existing browser-local language selector supplies an optional `language` (`en`,
+  `et`, `ru`) for main chat, inbox assist and all three advisor triggers. Older clients
+  and unsupported language codes default to English. No global mutable language state
+  or database migration is needed.
+- The orchestrator adds one server-owned language note to the model context for the
+  current turn; the advisor's existing act/reply loop, tools, phase logic, calculations,
+  streaming events and token budgets are unchanged. The verifier checks the same
+  response language for chat answers and suggested bank emails. Quotes used as evidence
+  remain in the user's own words; keys, enum values and numeric arguments are canonical.
+- Common Estonian/Russian application requests, explicit zero statements, small number
+  words, thousands suffixes, uncertainty phrases and financial-number formats are
+  recognized by the existing guards. No translated or invented user messages are used
+  to validate facts. New application-denial phrases block the bank picker even if a
+  quoted substring contains a positive intent. Automatic zero inference uses the
+  current message, not stale quotes from earlier turns.
+- Mock chat/inbox responses and common scripted inputs support the same three languages;
+  mocks remain limited fixtures rather than an actual language model. The negotiation
+  reader accepts all three languages and its keyword fallback recognizes common phrases.
+- Switching languages affects future responses and draft emails only; existing chat
+  history, profile values, offers, and original bank emails are preserved. No new AI
+  calls, dependencies, environment variables or database changes are required.
+
 ## 2026-12-05 - English, Estonian and Russian frontend localization
 
 - The frontend supports English, Estonian and Russian through the centralized

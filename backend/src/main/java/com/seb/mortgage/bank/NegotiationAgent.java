@@ -15,7 +15,8 @@ public class NegotiationAgent extends LlmSpecialistAgent {
 
 	private static final String SYSTEM = """
 			You read a customer's reply to a bank's mortgage offer in a prototype app. Answer these
-			questions about it, nothing else:
+			questions about it, nothing else. The customer may write in English, Estonian or Russian;
+			keep the same structured output keys and question enums in every case:
 			- asksForBetterOffer: does it ask the bank to improve the offer (a lower margin,
 			  rate or monthly payment, a discount, to match or beat another offer)? A question
 			  about the offer, a thank-you or a "no thanks" is not asking.

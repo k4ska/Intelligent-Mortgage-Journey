@@ -162,6 +162,7 @@ class AdvisorOrchestratorTest {
 			final List<Prompt> actPrompts = new CopyOnWriteArrayList<>();
 			volatile Prompt actPrompt;
 			volatile Prompt replyPrompt;
+			volatile Prompt verifierPrompt;
 
 			/** Like OpenAI's: options that can carry tools. */
 			@Override
@@ -174,6 +175,7 @@ class AdvisorOrchestratorTest {
 				List<org.springframework.ai.chat.messages.Message> messages = prompt.getInstructions();
 				if (messages.stream().anyMatch(m -> m instanceof SystemMessage
 						&& m.getText().contains("quality-and-safety checker"))) {
+					verifierPrompt = prompt;
 					verifierCalls.incrementAndGet();
 					if (verdict.equals(BROKEN)) {
 						throw new IllegalStateException("verifier down");
@@ -345,6 +347,23 @@ class AdvisorOrchestratorTest {
 		}
 
 		/** A turn that checked affordability is verified even when its reply has no figures. */
+		@Test
+		void selectedLanguageSurvivesToolRoundsAndVerification() {
+			UUID userId = UUID.randomUUID();
+			allKeyFactsButTheIncome(userId);
+			orchestrator.send(userId, FakeChatModel.SAVES_THEN_CHECKS, AdvisorLanguage.RU).collectList().block();
+			assertThat(model.actPrompt.getContents()).contains("Application-selected response language: Russian");
+			assertThat(model.replyPrompt.getContents()).contains("Application-selected response language: Russian");
+			assertThat(model.verifierPrompt.getContents()).contains("including any rewrite, must be in Russian");
+			assertThat(conversations.history(userId)).extracting(Message::getText)
+					.doesNotContain(AdvisorLanguage.RU.instruction());
+			orchestrator.send(userId, "Tere", AdvisorLanguage.ET).collectList().block();
+			assertThat(model.actPrompt.getContents()).contains("Application-selected response language: Estonian")
+					.doesNotContain("Application-selected response language: Russian");
+			orchestrator.send(userId, "Hi").collectList().block();
+			assertThat(model.actPrompt.getContents()).contains("Application-selected response language: English");
+		}
+
 		@Test
 		void aMoneyTurnIsAlwaysVerified() {
 			UUID userId = UUID.randomUUID();

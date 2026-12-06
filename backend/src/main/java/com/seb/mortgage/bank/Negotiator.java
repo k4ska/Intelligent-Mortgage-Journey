@@ -21,15 +21,15 @@ public class Negotiator {
 	private static final Logger log = LoggerFactory.getLogger(Negotiator.class);
 
 	private static final Pattern ASKS = Pattern.compile(
-			"\\b(lower|better|reduce|discount|cheaper|negotiat\\w*|match|beat|margin|improve)\\b");
-	private static final Pattern OTHER_BANK = Pattern.compile("\\b(another|other) (bank|offer)\\b");
+			"\\b(lower|better|reduce|discount|cheaper|negotiat\\w*|match|beat|margin|improve|madalam\\p{L}*\\s+marginaal\\p{L}*|parem\\p{L}*\\s+pakkumin\\p{L}*|vähendad?a?\\s+marginaali|alandad?a?\\s+marginaali|сниз\\p{L}*\\s+марж\\p{L}*|пониз\\p{L}*\\s+марж\\p{L}*|уменьш\\p{L}*\\s+марж\\p{L}*|более\\s+выгодн\\p{L}*\\s+предложен\\p{L}*)\\b", Pattern.UNICODE_CHARACTER_CLASS);
+	private static final Pattern OTHER_BANK = Pattern.compile("\\b(?:(another|other) (bank|offer)|teis\\p{L}*\\s+pang\\p{L}*|друг\\p{L}*\\s+банк\\p{L}*)\\b", Pattern.UNICODE_CHARACTER_CLASS);
 	private static final Map<NegotiationAgent.Question, Pattern> QUESTIONS = Map.of(
 			NegotiationAgent.Question.EARLY_REPAYMENT, Pattern.compile(
-					"\\b(early|earlier|extra|prepay\\w*|pay (it )?off|ahead of time|sooner)\\b"),
+					"\\b(early|earlier|extra|prepay\\w*|pay (it )?off|ahead of time|sooner|ennetähtaeg\\p{L}*|досрочн\\p{L}*)\\b", Pattern.UNICODE_CHARACTER_CLASS),
 			NegotiationAgent.Question.LONGER_TERM, Pattern.compile(
-					"\\b(\\d{2} years|longer|extend\\w*)\\b"),
-			NegotiationAgent.Question.DOCUMENTS, Pattern.compile("\\b(documents?|papers?|paperwork|payslips?)\\b"),
-			NegotiationAgent.Question.FEES, Pattern.compile("\\b(fees?|charges?|commission|costs? of)\\b"));
+					"\\b(\\d{2} years|longer|extend\\w*|pikem\\p{L}*\\s+laenuperiood\\p{L}*|pikendad?a?|продл\\p{L}*\\s+срок|увелич\\p{L}*\\s+срок|\\d{2}\\s+лет)\\b", Pattern.UNICODE_CHARACTER_CLASS),
+			NegotiationAgent.Question.DOCUMENTS, Pattern.compile("\\b(documents?|papers?|paperwork|payslips?|dokument\\p{L}*|palgaleh\\p{L}*|документ\\p{L}*|справк\\p{L}*)\\b", Pattern.UNICODE_CHARACTER_CLASS),
+			NegotiationAgent.Question.FEES, Pattern.compile("\\b(fees?|charges?|commission|costs? of|lepingutasu\\p{L}*|teenustasu\\p{L}*|комисси\\p{L}*|сбор\\p{L}*)\\b", Pattern.UNICODE_CHARACTER_CLASS));
 
 	private final ObjectProvider<NegotiationAgent> agent;
 	private final BankCatalogService banks;

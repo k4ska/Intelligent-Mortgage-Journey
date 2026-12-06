@@ -24,20 +24,25 @@ final class UserStatements {
 	 * instead of making it 198000.52 (#117).
 	 */
 	private static final Pattern NUMBER = Pattern.compile(
-			"\\d(?:[ \\u00a0.,]?\\d)*", Pattern.UNICODE_CHARACTER_CLASS);
+			"\\d(?:[ \\u00a0\\u202f.,]?\\d)*", Pattern.UNICODE_CHARACTER_CLASS);
 	private static final Pattern THOUSANDS_SUFFIX = Pattern.compile(
-			"^\\s*(k|tk|tuh\\.?|tuhat|thousand)\\b", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
+			"^\\s*(k|tk|tuh\\.?|tuhat|tuhande(?:t)?|thousand|тыс\\.?|тысяча|тысячи|тысяч|тысячу)\\b", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
 	private static final Map<String, Integer> NUMBER_WORDS = Map.ofEntries(
 			Map.entry("zero", 0), Map.entry("one", 1), Map.entry("two", 2), Map.entry("three", 3),
 			Map.entry("four", 4), Map.entry("five", 5), Map.entry("six", 6), Map.entry("seven", 7),
 			Map.entry("eight", 8), Map.entry("nine", 9), Map.entry("ten", 10),
 			Map.entry("null", 0), Map.entry("üks", 1), Map.entry("kaks", 2), Map.entry("kolm", 3),
 			Map.entry("neli", 4), Map.entry("viis", 5), Map.entry("kuus", 6), Map.entry("seitse", 7),
-			Map.entry("kaheksa", 8), Map.entry("üheksa", 9), Map.entry("kümme", 10));
+			Map.entry("kaheksa", 8), Map.entry("üheksa", 9), Map.entry("kümme", 10),
+			Map.entry("ноль", 0), Map.entry("нуль", 0), Map.entry("один", 1), Map.entry("одна", 1),
+			Map.entry("одно", 1), Map.entry("два", 2), Map.entry("две", 2), Map.entry("двое", 2),
+			Map.entry("три", 3), Map.entry("трое", 3), Map.entry("четверо", 4),
+			Map.entry("четыре", 4), Map.entry("пять", 5), Map.entry("шесть", 6), Map.entry("семь", 7),
+			Map.entry("восемь", 8), Map.entry("девять", 9), Map.entry("десять", 10));
 	private static final Pattern WORD = Pattern.compile("\\p{L}+", Pattern.UNICODE_CHARACTER_CLASS);
 	/** Ways of saying "none" that make 0 a stated value, but only in the message being answered. */
 	private static final Pattern NONE = Pattern.compile(
-			"\\b(no|none|nothing|zero|don't have|do not have|haven't got|ei ole|pole|puudub|mitte midagi)\\b",
+			"\\b(no|none|nothing|zero|don't have|do not have|haven't got|ei ole|pole|puudub|mitte midagi|нет|не имею|не имеется|отсутствуют|отсутствует)\\b",
 			Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
 
 	/**
@@ -46,13 +51,16 @@ final class UserStatements {
 	 */
 	private static final List<String> HEDGES = List.of("roughly", "approximately", "approx", "maybe", "probably",
 			"perhaps", "i think", "i guess", "idk", "i don t know", "not sure", "something like", "or so", "ish",
-			"give or take", "more or less", "vist", "arvatavasti", "vast");
+			"give or take", "more or less", "vist", "arvatavasti", "vast",
+			"võib olla", "võibolla", "ma arvan", "ei tea", "не уверен", "не уверена",
+			"не знаю", "может быть", "наверное", "пожалуй", "думаю", "примерно", "приблизительно",
+			"ориентировочно", "где то", "порядка");
 	/**
 	 * Words that only hedge right before a number: "about 2400" is a guess, but "thinking
 	 * about buying" says nothing about any value.
 	 */
 	private static final Pattern BEFORE_A_NUMBER = Pattern.compile(
-			" (about|around|circa|ca|tilde|umbes|ligikaudu|kuskil) \\d");
+			" (about|around|circa|ca|tilde|umbes|ligikaudu|kuskil|около|где то) \\d");
 	/**
 	 * Where one clause of a message ends: a comma or semicolon before a space, the end of a
 	 * sentence, "and" or "but". A hedge only covers its own clause, so in "no kids, idk maybe
@@ -60,10 +68,14 @@ final class UserStatements {
 	 * ("3,300") doesn't split.
 	 */
 	private static final Pattern CLAUSE_END = Pattern.compile(
-			"[,;](?=\\s)|[.!?](?=\\s|$)|\\n|\\b(and|but|ja|aga)\\b",
+			",(?=\\s)(?!\\s*(?:et|что)\\b)|;(?=\\s)|[.!?](?=\\s|$)|\\n|\\b(and|but|ja|aga|и|но|а)\\b",
 			Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
 
 	private static final Pattern NOT_A_WORD = Pattern.compile("[^\\p{L}\\p{N}]+", Pattern.UNICODE_CHARACTER_CLASS);
+
+	private static final Pattern DECLINES_APPLICATION = Pattern.compile(
+			"\\b(?:(?:ei soovi|ei taha|ei ole valmis)\\s+(?:(?:veel|praegu|hetkel)\\s+)?(?:taotlema|taotleda|esitama|esitada|saatma|saata)|ära\\s+saada|mitte praegu|(?:не хочу|не буду|не готов(?:а)?|не надо|не нужно|пока не хочу)\\s+(?:(?:сейчас|пока|ещё|еще)\\s+)?(?:подавать|подать|отправлять|отправить|оформлять|оформить|обращаться|обратиться)|не подавай(?:те)?|не отправляй(?:те)?|не сейчас)\\b",
+			Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS);
 
 	private final Set<BigDecimal> numbers = new HashSet<>();
 	/** Each of the user's messages as they wrote them, oldest first. */
@@ -104,7 +116,12 @@ final class UserStatements {
 		return !simplified.isEmpty() && words.indexOf(" " + simplified + " ") >= 0;
 	}
 
-	/** Like {@link #containsQuote}, but only the message being answered counts (a "yes" from earlier doesn't). */
+	/** Reject an explicit localized application refusal, even if a shorter quote sounds positive. */
+	boolean declinesApplicationNow() {
+		return DECLINES_APPLICATION.matcher(currentWords).find();
+	}
+
+	/** Like {@link #containsQuote}, but only the message being answered counts. */
 	boolean saidNow(String quote) {
 		String simplified = quote == null ? "" : simplify(quote);
 		return !simplified.isEmpty() && currentWords.contains(" " + simplified + " ");
@@ -188,7 +205,9 @@ final class UserStatements {
 		while (words.find()) {
 			Integer number = NUMBER_WORDS.get(words.group());
 			if (number != null) {
-				add(BigDecimal.valueOf(number));
+				// "пять тысяч" / "viis tuhat" are a single scaled quantity, not two facts.
+				boolean thousands = THOUSANDS_SUFFIX.matcher(text.substring(words.end())).find();
+				add(BigDecimal.valueOf(number).multiply(BigDecimal.valueOf(thousands ? 1000 : 1)));
 			}
 		}
 	}
@@ -208,7 +227,7 @@ final class UserStatements {
 				readings.add(new BigDecimal(whole + "." + fraction));
 			}
 		}
-		for (String part : token.split("[ \\u00a0]+")) {
+		for (String part : token.split("[ \\u00a0\\u202f]+")) {
 			String digits = part.replaceAll("[^\\d]", "");
 			if (!digits.isEmpty() && !part.equals(token)) {
 				readings.add(new BigDecimal(digits));

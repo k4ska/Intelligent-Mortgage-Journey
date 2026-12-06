@@ -51,6 +51,22 @@ class InboxAssistControllerTest {
 	}
 
 	@Test
+	void languageIsOptionalAndIsAppliedToChatAndInbox() throws Exception {
+		MockHttpSession user = login();
+		String threadId = apply(user).path("threads").path(0).path("threadId").asString();
+		assertThat(stream(trigger(user, "{\"text\":\"Привет\",\"language\":\"ru\"}"))).contains("event:done");
+		mvc.perform(get("/api/chat").session(user))
+				.andExpect(jsonPath("$[-2].text").value("Привет"))
+				.andExpect(jsonPath("$[-1].text").value(AdvisorLanguage.RU.offlineReply()));
+		assertThat(stream(assist(user, threadId, "{\"text\":\"Selgita pakkumist\",\"language\":\"et\"}"))).contains("event:done");
+		mvc.perform(get("/api/chat").session(user))
+				.andExpect(jsonPath("$[-1].text").value(AdvisorLanguage.ET.offlineReply()));
+		assertThat(stream(trigger(user, "{\"text\":\"Hi\"}"))).contains("event:done");
+		mvc.perform(get("/api/chat").session(user))
+				.andExpect(jsonPath("$[-1].text").value(AdvisorLanguage.EN.offlineReply()));
+	}
+
+	@Test
 	void onlyTheUsersOwnThreadAndAQuestion() throws Exception {
 		MockHttpSession user = login();
 		String threadId = apply(user).path("threads").path(0).path("threadId").asString();
