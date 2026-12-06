@@ -149,6 +149,13 @@ for the advisor and bank agents. We don't script fake conversations.
 | `LoanProfileAssembler`, `ProfileFacts` | Kept; built from profile field rows instead of form answers |
 | `AffordabilityCalculator`, `RateService`, `BankCatalogService` | Kept; bank catalog moves to the real bank names and gains the bank rules |
 
+The variable rate in `RateService` comes from the Deutsche Bundesbank daily six-month
+Euribor series. The backend refreshes it on startup and at a configurable interval,
+using an in-memory cache and a configured fallback until the first successful fetch.
+New affordability calculations and offers use that rate; stored offers and charts
+keep their original numbers. Fixed-rate examples are still mocked. See the decision
+log entry of 2026-12-05 for configuration and data usage details.
+
 ## 3. Keeping the advisor honest
 
 The user talks to one advisor, so it does jobs that used to be separate specialists. No
@@ -474,5 +481,4 @@ own column along the core demo path in [`vision.md`](vision.md).
 
 - The exact numbers in each bank's rules (margins, max LTV, min down payment,
   strictness), so the five banks feel different.
-- Where the real 6-month Euribor would come from (or a fixed mock value).
 - The phone layout: the side panels probably become tabs or drawers.
