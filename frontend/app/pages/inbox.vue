@@ -3,7 +3,6 @@ import type { InboxEmail } from '~/types/api'
 import { useAdvisorStore } from '~/stores/advisor'
 import { useInboxStore } from '~/stores/inbox'
 import {
-  advisorPrompts,
   copy,
   dateLocale,
   formatUnreadCount,
@@ -519,7 +518,7 @@ async function confirmAcceptance() {
               color="neutral"
               variant="soft"
               :disabled="!!inbox.assistingThreadId || advisor.sending || !advisor.loaded"
-              @click="askAdvisor(advisorPrompts.explain)"
+              @click="askAdvisor(copy.inboxExplainPrompt)"
             >
               {{ copy.inboxExplainPrompt }}
             </UButton>
@@ -529,7 +528,7 @@ async function confirmAcceptance() {
               color="neutral"
               variant="soft"
               :disabled="!!inbox.assistingThreadId || advisor.sending || !advisor.loaded"
-              @click="askAdvisor(advisorPrompts.draft)"
+              @click="askAdvisor(copy.inboxDraftPrompt)"
             >
               {{ copy.inboxDraftPrompt }}
             </UButton>

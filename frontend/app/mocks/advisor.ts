@@ -1,6 +1,8 @@
 import type { ChatInput } from '~/composables/useApi'
 import type { ApplicationResult, BankOption, ChartType, ChatChart, ChatMessage, DocumentType, DocumentView, InboxEmail, InboxThread, InboxThreadDetail, MortgageOffer, Profile, ProfileField, Property, PropertyField, StreamEvent } from '~/types/api'
 import { mergeProfileFields } from '~/utils/profile'
+import type { Language } from '~/utils/copy'
+import { mockGreeting, mockText, mockIncome, mockConfirms, mockCorrection, mockWantsBanks, mockWantsDocuments, mockWantsDraft, mockWantsBetterOffer } from './advisorLanguage'
 
 // Explicit development-only mock. Never sends or stores passwords. It intentionally
 // does NOT simulate secure authentication: use the real API for that.
@@ -21,12 +23,16 @@ function current(): MockUser {
   return user
 }
 function key(user: MockUser) { return `mortgage-mock-data:${user.id}` }
-function data(user: MockUser): MockData {
-  return read<MockData>(key(user), {
-    messages: [{ id: 1, role: 'advisor', text: 'Hi, how can I help you?', createdAt: new Date().toISOString(), corrected: false }],
+function data(user: MockUser, selected: Language = 'en'): MockData {
+  const stored = read<MockData | null>(key(user), null)
+  if (stored) return stored
+  const created: MockData = {
+    messages: [{ id: 1, role: 'advisor', text: mockGreeting(selected), createdAt: new Date().toISOString(), corrected: false }],
     profile: { fields: [], property: null },
     nextId: 2,
-  })
+  }
+  save(user, created)
+  return created
 }
 function save(user: MockUser, value: MockData) { write(key(user), value) }
 export function mockMe(): MockUser { return current() }
@@ -46,13 +52,13 @@ export function mockLogin(email: string): MockUser {
   return user
 }
 export function mockLogout() { localStorage.removeItem(CURRENT) }
-export function mockChat(): ChatMessage[] { return data(current()).messages }
+export function mockChat(selected: Language = 'en'): ChatMessage[] { return data(current(), selected).messages }
 /** Start over: forget this user's chat, profile and inbox; the account stays. */
-export function mockReset(): ChatMessage[] {
+export function mockReset(selected: Language = 'en'): ChatMessage[] {
   const user = current()
   localStorage.removeItem(key(user))
   localStorage.removeItem(inboxKey(user))
-  return data(user).messages
+  return data(user, selected).messages
 }
 export function mockProfile(): Profile { return data(current()).profile }
 
@@ -137,7 +143,7 @@ export function mockUploadDocument(type: DocumentType, file: File): DocumentView
 }
 
 /** The trigger's reply has no user bubble, just like the backend. */
-function mockDocumentTrigger(input: Extract<ChatInput, { trigger: 'DOCUMENT_UPLOADED' }>): Response {
+function mockDocumentTrigger(input: Extract<ChatInput, { trigger: 'DOCUMENT_UPLOADED' }>, language: Language): Response {
   const user = current()
   const state = data(user)
   const document = checklist(state).find(doc => doc.id === input.documentId)
@@ -167,16 +173,30 @@ function mockDocumentTrigger(input: Extract<ChatInput, { trigger: 'DOCUMENT_UPLO
   state.messages.push({ id: state.nextId++, role: 'system', text: `Uploaded ${document.fileName} as: ${document.label}`, createdAt: new Date().toISOString(), corrected: false })
   save(user, state)
 
+  const labels = {
+    netIncome: mockText(language, 'netIncome', 'netosissetulek', 'чистый доход'),
+    monthlyDebtPayments: mockText(language, 'monthlyDebtPayments', 'laenumaksed', 'платежи по кредитам'),
+    monthlyLivingCosts: mockText(language, 'monthlyLivingCosts', 'elamiskulud', 'расходы на жизнь'),
+    savings: mockText(language, 'savings', 'säästud', 'сбережения'),
+    coApplicantNetIncome: mockText(language, 'coApplicantNetIncome', 'kaastaotleja netosissetulek', 'чистый доход созаявителя'),
+  } as Partial<Record<ProfileField['key'], string>>
+  const readValues = fields.map(field => `${labels[field.key] ?? field.key}: ${field.value}`).join(', ')
   const answer = fields.length
-    ? `I read ${fields.map(field => `${field.key}: ${field.value}`).join(', ')} from your ${document.label.toLowerCase()}. Is that right?`
-    : `Thanks, your ${document.label.toLowerCase()} has been confirmed.`
+    ? mockText(language,
+        `I read ${fields.map(field => `${field.key}: ${field.value}`).join(', ')} from your ${document.label.toLowerCase()}. Is that right?`,
+        `Lugesin dokumendist järgmised väärtused: ${readValues}. Kas need on õiged?`,
+        `Я прочитал из документа следующие значения: ${readValues}. Всё верно?`)
+    : mockText(language,
+        `Thanks, your ${document.label.toLowerCase()} has been confirmed.`,
+        'Aitäh, sinu dokument on kinnitatud.',
+        'Спасибо, ваш документ подтверждён.')
   return mockReply(user, state, answer, [
     ...(fields.length ? [{ type: 'profile_updated', data: { fields } } as StreamEvent] : []),
     documentStatus(updated),
-  ])
+  ], false, language)
 }
 
-function mockReply(user: MockUser, state: MockData, answer: string, events: StreamEvent[], corrected = false): Response {
+function mockReply(user: MockUser, state: MockData, answer: string, events: StreamEvent[], corrected = false, language: Language = 'en'): Response {
   const parts = answer.match(/.{1,12}/gs) || [answer]
   const encoder = new TextEncoder()
   let cancelled = false
@@ -194,7 +214,8 @@ function mockReply(user: MockUser, state: MockData, answer: string, events: Stre
         }
         const id = state.nextId++
         const finalAnswer = corrected
-          ? 'I cannot guarantee approval. A bank needs to assess your finances and application first.'
+          ? mockText(language, 'I cannot guarantee approval. A bank needs to assess your finances and application first.',
+          "Ma ei saa heakskiitu garanteerida. Pank peab esmalt hindama sinu rahaasju ja taotlust.", "Я не могу гарантировать одобрение. Банк должен сначала оценить ваше финансовое положение и заявку.")
           : answer
         state.messages.push({ id, role: 'advisor', text: finalAnswer, createdAt: new Date().toISOString(), corrected })
         save(user, state)
@@ -210,11 +231,8 @@ function mockReply(user: MockUser, state: MockData, answer: string, events: Stre
 
 function detectIncome(message: string): ProfileField[] {
   // A deliberately small mock rule for testing profile_updated before text, not an AI.
-  const match = message.match(/(?:earn|income|salary|make|take.home)[^\d€]{0,45}€?\s*([\d\s,.]+)/i)
-  if (!match) return []
-  const raw = match[1]!.trim().replace(/[\s,]/g, '')
-  const amount = Number(raw)
-  return Number.isFinite(amount) && amount > 0
+  const amount = mockIncome(message)
+  return amount !== undefined
     ? [{ key: 'netIncome', value: String(amount), source: 'CHAT', status: 'CONFIRMED' }]
     : []
 }
@@ -335,13 +353,16 @@ function mockTriggerReply(answer: string): Response {
   }), { headers: { 'Content-Type': 'text/event-stream' } })
 }
 
-function mockOfferAccepted(threadId: string): Response {
+function mockOfferAccepted(threadId: string, language: Language): Response {
   const thread = inboxData(current()).threads.find(item => item.threadId === threadId && item.status === 'ACCEPTED')
   if (!thread) throw Object.assign(new Error('Offer not accepted'), { status: 409 })
-  return mockTriggerReply(`You accepted ${thread.bank.name}'s mortgage offer. Next, arrange signing, any required property valuation, and home insurance with the bank.`)
+  return mockTriggerReply(mockText(language,
+        `You accepted ${thread.bank.name}'s mortgage offer. Next, arrange signing, any required property valuation, and home insurance with the bank.`,
+        `Võtsid vastu panga ${thread.bank.name} kodulaenupakkumise. Järgmisena lepi pangaga kokku allkirjastamine, vajalik hindamine ja kodukindlustus.`,
+        `Вы приняли предложение банка ${thread.bank.name}. Согласуйте с банком подписание договора, необходимую оценку и страхование жилья.`))
 }
 
-function mockApplicationSent(applicationId: string): Response {
+function mockApplicationSent(applicationId: string, language: Language): Response {
   // The mock owns only applications via its persisted bank threads. Validate the ID
   // format and that there really are threads before generating an advisor response.
   const inbox = inboxData(current())
@@ -349,11 +370,14 @@ function mockApplicationSent(applicationId: string): Response {
     throw Object.assign(new Error('Application not found'), { status: 404 })
   }
   const banks = [...new Set(inbox.threads.map(item => item.bank.name))].join(', ')
-  return mockTriggerReply(`Your application has been sent to ${banks}. Open the Inbox to read their responses, and ask me for help explaining offers or drafting replies.`)
+  return mockTriggerReply(mockText(language,
+        `Your application has been sent to ${banks}. Open the Inbox to read their responses, and ask me for help explaining offers or drafting replies.`,
+        `Sinu taotlus saadeti pankadele ${banks}. Loe vastuseid postkastist ja küsi minult abi pakkumiste selgitamisel või vastuste koostamisel.`,
+        `Ваша заявка отправлена в банки: ${banks}. Откройте почту, чтобы прочитать ответы; я могу объяснить предложения или помочь составить ответ.`))
 }
 
 /** Streaming advisor turns from the inbox; saved in the SAME mock conversation as chat. */
-export function mockAssist(threadId: string, text: string): Response {
+export function mockAssist(threadId: string, text: string, language: Language = 'en'): Response {
   const user = current()
   const inbox = inboxData(user)
   const thread = inbox.threads.find(item => item.threadId === threadId)
@@ -365,13 +389,25 @@ export function mockAssist(threadId: string, text: string): Response {
   save(user, history)
 
   const offer = inbox.emails[threadId]?.find(item => item.offer)?.offer
-  const wantsDraft = /\b(draft|reply|respond|negotiate|margin)\b/i.test(text)
+  const wantsDraft = mockWantsDraft(text)
   const answer = wantsDraft
-    ? `Here is a suggested reply to ${thread.bank.name}. You can edit it before sending. Nothing has been sent to the bank.`
+    ? mockText(language,
+        `Here is a suggested reply to ${thread.bank.name}. You can edit it before sending. Nothing has been sent to the bank.`,
+        `Koostasin vastuse pangale ${thread.bank.name}. Saad seda enne saatmist muuta. Pangale ei ole midagi saadetud.`,
+        `Я подготовил ответ банку ${thread.bank.name}. Вы можете отредактировать его перед отправкой. Банку ничего не отправлено.`)
     : offer
-      ? `${thread.bank.name} has offered €${offer.amount.toLocaleString('en-US')} over ${offer.termYears} years at ${offer.euriborPct}% Euribor plus a ${offer.marginPct}% margin (${offer.ratePct}% total). The simulated monthly payment is €${offer.monthlyPayment}. Review the conditions and expiry before deciding.`
-      : `${thread.bank.name} has asked for more information. You can reply here, or ask me to draft a response.`
-  const draft = `Hello ${thread.bank.name},\n\nThank you for your response. Could you please clarify the offer conditions and let me know if a lower margin is possible?\n\nBest regards`
+      ? mockText(language,
+        `${thread.bank.name} has offered €${offer.amount.toLocaleString('en-US')} over ${offer.termYears} years at ${offer.euriborPct}% Euribor plus a ${offer.marginPct}% margin (${offer.ratePct}% total). The simulated monthly payment is €${offer.monthlyPayment}. Review the conditions and expiry before deciding.`,
+        `${thread.bank.name} pakub €${offer.amount} laenu ${offer.termYears} aastaks. Euribor on ${offer.euriborPct}% ja marginaal ${offer.marginPct}% (kokku ${offer.ratePct}%). Kuumakse on €${offer.monthlyPayment}. Vaata tingimusi ja kehtivusaega.`,
+        `${thread.bank.name} предлагает кредит на €${offer.amount} сроком ${offer.termYears} лет. Euribor — ${offer.euriborPct}%, маржа — ${offer.marginPct}% (всего ${offer.ratePct}%). Ежемесячный платёж — €${offer.monthlyPayment}. Проверьте условия и срок действия.`)
+      : mockText(language,
+        `${thread.bank.name} has asked for more information. You can reply here, or ask me to draft a response.`,
+        `${thread.bank.name} küsis lisateavet. Saad siin vastata või paluda mul vastus koostada.`,
+        `${thread.bank.name} запросил дополнительную информацию. Вы можете ответить здесь или попросить меня составить ответ.`)
+  const draft = mockText(language,
+        `Hello ${thread.bank.name},\n\nThank you for your response. Could you please clarify the offer conditions and let me know if a lower margin is possible?\n\nBest regards`,
+        `Tere, ${thread.bank.name}!\n\nTäname vastuse eest. Kas saaksite täpsustada pakkumise tingimusi ja öelda, kas madalam marginaal on võimalik?\n\nLugupidamisega`,
+        `Здравствуйте, ${thread.bank.name}!\n\nСпасибо за ответ. Не могли бы вы уточнить условия предложения и сообщить, возможно ли снизить маржу?\n\nС уважением`)
   const encoder = new TextEncoder()
   let cancelled = false
   const stream = new ReadableStream<Uint8Array>({
@@ -425,7 +461,7 @@ export async function mockReplyToThread(threadId: string, body: string): Promise
   if (!updated || ['CLOSED', 'ACCEPTED'].includes(updated.status)) return
   // Like the backend: asking for more lowers the margin 0.15 a step, down to 1.5%, then "final".
   const lastOffer = latest.emails[threadId]?.filter(email => email.type === 'offer' && email.offer).at(-1)?.offer
-  const asks = /\b(lower|better|reduce|discount|cheaper|negotiat\w*|match|beat|margin|improve)\b/i.test(body)
+  const asks = mockWantsBetterOffer(body)
   const validUntil = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
   let email: InboxEmail
   if (lastOffer && !asks) {
@@ -492,12 +528,12 @@ export function mockAcceptOffer(threadId: string, emailId: string | number): voi
   write(inboxKey(user), state)
 }
 
-export function mockSend(input: ChatInput): Response {
+export function mockSend(input: ChatInput, language: Language = 'en'): Response {
   if (typeof input !== 'string') {
     switch (input.trigger) {
-      case 'DOCUMENT_UPLOADED': return mockDocumentTrigger(input)
-      case 'OFFER_ACCEPTED': return mockOfferAccepted(input.threadId)
-      case 'APPLICATION_SENT': return mockApplicationSent(input.applicationId)
+      case 'DOCUMENT_UPLOADED': return mockDocumentTrigger(input, language)
+      case 'OFFER_ACCEPTED': return mockOfferAccepted(input.threadId, language)
+      case 'APPLICATION_SENT': return mockApplicationSent(input.applicationId, language)
     }
   }
   const text = input
@@ -505,7 +541,7 @@ export function mockSend(input: ChatInput): Response {
   const state = data(user)
   state.messages.push({ id: state.nextId++, role: 'user', text, createdAt: new Date().toISOString(), corrected: false })
   const fields = detectIncome(text)
-  if (/\b(?:have|with|using) (?:a )?co.applicant\b/i.test(text)) {
+  if (/\b(?:have|with|using) (?:a )?co.applicant\b/i.test(text) || /taotlen koos|mul on kaastaotleja|подаю вместе|у меня есть созаявитель/iu.test(text)) {
     fields.push({ key: 'hasCoApplicant', value: 'yes', source: 'CHAT', status: 'CONFIRMED' })
   }
   mergeProfileFields(state.profile.fields, fields)
@@ -517,18 +553,20 @@ export function mockSend(input: ChatInput): Response {
   if (link) {
     const listingUrl = /^https?:\/\//i.test(link) ? link : `https://${link}`
     propertyUpdate = sampleProperty(listingUrl, 'LISTING', 'CONFIRMED')
-    propertyReply = 'I have added a sample property from that kv.ee link.'
-  } else if (/^\s*pasted (?:page|listing) text:/i.test(text)) {
+    propertyReply = mockText(language, 'I have added a sample property from that kv.ee link.',
+          "Lisasin kv.ee lingilt näidiskinnisvara.", "Я добавил пример недвижимости по ссылке kv.ee.")
+  } else if (/^\s*(?:pasted (?:page|listing) text|kuulutuse tekst|текст объявления):/iu.test(text)) {
     propertyUpdate = sampleProperty(null, 'CHAT', 'UNCERTAIN')
-    propertyReply = 'I have extracted sample details from the pasted page text. Are these correct?'
+    propertyReply = mockText(language, 'I have extracted sample details from the pasted page text. Are these correct?',
+          "Lisasin kleebitud kuulutusest näidisandmed. Kas need on õiged?", "Я добавил пример данных из объявления. Всё верно?")
   }
 
   const documentEvents: StreamEvent[] = []
   let documentReply = ''
   const waiting = checklist(state).filter(document => document.status === 'UPLOADED' && Object.keys(document.values).length > 0)
   const pending = waiting.find(document => document.type === state.pendingDocumentType) ?? waiting[0]
-  const confirmed = /^(?:yes|yes,? (?:that['’]s |it is )?correct|confirm)[.!]?$/i.test(text.trim())
-  const correction = /^(?:no|not quite)[,;:]? .*?([\d][\d\s,.]*)/i.exec(text.trim())
+  const confirmed = mockConfirms(text)
+  const correction = mockCorrection(text)
   if (pending && (confirmed || correction)) {
     const readKeys = Object.keys(pending.values) as ProfileField['key'][]
     const confirmedFields = state.profile.fields.filter(field => readKeys.includes(field.key))
@@ -545,15 +583,16 @@ export function mockSend(input: ChatInput): Response {
     state.documents = checklist(state).map(document => document.type === pending.type ? updated : document)
     if (confirmedFields.length) documentEvents.push({ type: 'profile_updated', data: { fields: confirmedFields } })
     documentEvents.push(documentStatus(updated))
-    documentReply = 'Thanks — I have confirmed the values from your document.'
+    documentReply = mockText(language, 'Thanks — I have confirmed the values from your document.',
+          "Aitäh, kinnitasin dokumendi väärtused.", "Спасибо, я подтвердил данные из вашего документа.")
   } else if (confirmed && state.profile.property?.fields.some(field => field.status === 'UNCERTAIN')) {
     const existing = state.profile.property
     propertyUpdate = { ...existing, fields: existing.fields.map(field => ({ ...field, status: 'CONFIRMED' as const })) }
-    propertyReply = 'Thanks — I have confirmed the property details.'
+    propertyReply = mockText(language, 'Thanks — I have confirmed the property details.',
+          "Aitäh, kinnitasin kinnisvara andmed.", "Спасибо, я подтвердил данные о недвижимости.")
   }
 
-  const askingForDocuments = /\b(documents?|paperwork|payslip)\b/i.test(text)
-    && /\b(need|ask|request|upload|show)\b/i.test(text)
+  const askingForDocuments = mockWantsDocuments(text)
   if (askingForDocuments) {
     const requested: DocumentType[] = ['ID', 'PAYSLIP', 'BANK_STATEMENT', 'DOWN_PAYMENT_PROOF']
     if (state.profile.fields.some(field => field.key === 'hasCoApplicant' && field.value === 'yes')) {
@@ -566,31 +605,36 @@ export function mockSend(input: ChatInput): Response {
     for (const document of state.documents) {
       if (requested.includes(document.type)) documentEvents.push(documentStatus(document))
     }
-    documentReply = 'I have requested the documents needed for your application. You can upload them in the left panel.'
+    documentReply = mockText(language, 'I have requested the documents needed for your application. You can upload them in the left panel.',
+          "Märkisin taotluse jaoks vajalikud dokumendid. Saad need vasakul üles laadida.", "Я отметил необходимые документы. Вы можете загрузить их в левой панели.")
   }
   if (propertyUpdate) state.profile.property = propertyUpdate
   save(user, state)
 
-  const wantsBanks = /\b(banks?|lenders?)\b/i.test(text)
-    && /\b(apply|application|send|pick|choose|show|ready|go)\b/i.test(text)
+  const wantsBanks = mockWantsBanks(text)
   const ready = state.profile.fields.some(field => field.key === 'netIncome')
   const showPicker = wantsBanks && ready
-  const shouldCorrect = /\bcorrect me\b/i.test(text)
+  const shouldCorrect = /\bcorrect me\b/i.test(text) || /paranda mind|исправь меня/iu.test(text)
   const answer = shouldCorrect
-    ? 'Your loan is guaranteed to be approved.'
+    ? mockText(language, 'Your loan is guaranteed to be approved.',
+          "Sinu laen kiidetakse kindlasti heaks.", "Ваш кредит гарантированно одобрят.")
     : documentReply || (wantsBanks
       ? showPicker
-        ? 'You can choose one or more banks below and send your application.'
-        : 'Before we contact banks, please tell me your monthly net income.'
+        ? mockText(language, 'You can choose one or more banks below and send your application.',
+          "Saad allpool valida ühe või mitu panka ning taotluse saata.", "Вы можете выбрать один или несколько банков ниже и отправить заявку.")
+        : mockText(language, 'Before we contact banks, please tell me your monthly net income.',
+          "Enne pankade poole pöördumist ütle palun oma igakuine netosissetulek.", "Прежде чем обратиться в банки, укажите свой ежемесячный чистый доход.")
       : propertyUpdate
         ? propertyReply
         : fields.length
-          ? 'Thanks — I have added those details to your profile. What else should I know?'
-          : 'Thanks for sharing. Tell me a little more about your finances or the home you are looking for.')
+          ? mockText(language, 'Thanks — I have added those details to your profile. What else should I know?',
+          "Aitäh, lisasin andmed sinu profiilile. Mida peaksin veel teadma?", "Спасибо, я добавил данные в ваш профиль. Что ещё мне нужно знать?")
+          : mockText(language, 'Thanks for sharing. Tell me a little more about your finances or the home you are looking for.',
+          "Aitäh! Räägi veidi rohkem oma rahaasjadest või kodust, mida otsid.", "Спасибо! Расскажите немного подробнее о своих финансах или жилье, которое ищете."))
   return mockReply(user, state, answer, [
     ...(fields.length ? [{ type: 'profile_updated', data: { fields } } as StreamEvent] : []),
     ...(propertyUpdate ? [{ type: 'property_updated', data: { property: propertyUpdate } } as StreamEvent] : []),
     ...documentEvents,
     ...(showPicker ? [{ type: 'bank_picker', data: { banks: MOCK_BANKS } } as StreamEvent] : []),
-  ], shouldCorrect)
+  ], shouldCorrect, language)
 }

@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
@@ -44,7 +45,12 @@ public class ChatController {
 	 * Either what the user typed, or a trigger for something that happened outside the chat,
 	 * with the id it is about.
 	 */
-	public record ChatRequest(String text, String trigger, UUID documentId, UUID applicationId, UUID threadId) {}
+	public record ChatRequest(String text, String trigger, UUID documentId, UUID applicationId, UUID threadId,
+			String language) {
+		public ChatRequest(String text, String trigger, UUID documentId, UUID applicationId, UUID threadId) {
+			this(text, trigger, documentId, applicationId, threadId, null);
+		}
+	}
 
 	private final ConversationService conversations;
 	private final AdvisorOrchestrator orchestrator;
@@ -65,22 +71,22 @@ public class ChatController {
 
 	/** The conversation so far; a new user's starts with the advisor's greeting. */
 	@GetMapping
-	public List<MessageView> history() {
-		List<Message> messages = conversations.history(currentUser.id());
+	public List<MessageView> history(@RequestParam(name = "language", required = false) String language) {
+		List<Message> messages = conversations.history(currentUser.id(), AdvisorLanguage.from(language));
 		UUID open = conversations.activeId(currentUser.id());
 		return messages.stream().map(m -> view(m, open)).toList();
 	}
 
 	/** Saved chats for the current account (#160). */
 	@GetMapping("/conversations")
-	public List<ConversationService.Summary> conversations() {
-		return conversations.list(currentUser.id());
+	public List<ConversationService.Summary> conversations(@RequestParam(name = "language", required = false) String language) {
+		return conversations.list(currentUser.id(), AdvisorLanguage.from(language));
 	}
 
 	/** A fresh chat keeps previous chat transcripts; mortgage details remain user-scoped. */
 	@PostMapping("/conversations")
-	public ConversationService.Summary newConversation() {
-		return conversations.create(currentUser.id());
+	public ConversationService.Summary newConversation(@RequestParam(name = "language", required = false) String language) {
+		return conversations.create(currentUser.id(), AdvisorLanguage.from(language));
 	}
 
 	/** Existing chat endpoints act on the selected conversation afterwards. */
@@ -143,9 +149,9 @@ public class ChatController {
 	 * and returns the new conversation, which is just the greeting.
 	 */
 	@PostMapping("/reset")
-	public List<MessageView> reset() {
+	public List<MessageView> reset(@RequestParam(name = "language", required = false) String language) {
 		startOver.wipe(currentUser.id());
-		return history();
+		return history(language);
 	}
 
 	/** One advisor turn, streamed as server-sent events (see {@link StreamEvent}). */
@@ -157,16 +163,17 @@ public class ChatController {
 		if (request == null || request.text() == null || request.text().isBlank()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "text is required");
 		}
-		return toSse(orchestrator.send(currentUser.id(), request.text().trim()));
+		return toSse(orchestrator.send(currentUser.id(), request.text().trim(), AdvisorLanguage.from(request.language())));
 	}
 
 	private Flux<StreamEvent> trigger(ChatRequest request) {
 		UUID userId = currentUser.id();
+		AdvisorLanguage language = AdvisorLanguage.from(request.language());
 		try {
 			return switch (request.trigger()) {
-				case "DOCUMENT_UPLOADED" -> orchestrator.documentUploaded(userId, required(request.documentId(), "documentId"));
-				case "APPLICATION_SENT" -> orchestrator.applicationSent(userId, required(request.applicationId(), "applicationId"));
-				case "OFFER_ACCEPTED" -> orchestrator.offerAccepted(userId, required(request.threadId(), "threadId"));
+				case "DOCUMENT_UPLOADED" -> orchestrator.documentUploaded(userId, required(request.documentId(), "documentId"), language);
+				case "APPLICATION_SENT" -> orchestrator.applicationSent(userId, required(request.applicationId(), "applicationId"), language);
+				case "OFFER_ACCEPTED" -> orchestrator.offerAccepted(userId, required(request.threadId(), "threadId"), language);
 				default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown trigger: " + request.trigger());
 			};
 		} catch (NoSuchElementException e) {

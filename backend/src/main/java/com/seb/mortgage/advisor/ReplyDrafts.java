@@ -51,6 +51,11 @@ public class ReplyDrafts {
 	 * @param said   everything the user has said in the conversation, this turn included
 	 */
 	Checked check(UUID userId, BankThreads.BankThread thread, String draft, List<String> said) {
+		return check(userId, thread, draft, said, AdvisorLanguage.EN);
+	}
+
+	Checked check(UUID userId, BankThreads.BankThread thread, String draft, List<String> said,
+			AdvisorLanguage language) {
 		List<String> sources = new ArrayList<>(said);
 		thread.emails().forEach(email -> sources.add(email.subject() + "\n" + email.body()));
 		String profileJson = objectMapper.writeValueAsString(profile.fields(userId));
@@ -72,7 +77,8 @@ public class ReplyDrafts {
 		VerifierAgent.Verdict verdict = checker.verify("""
 				An email from a home buyer to %s, drafted by their mortgage advisor for them to edit and \
 				send. It must be polite and calm, never pushy or threatening, make no promises for the \
-				user, and use only figures from the facts.""".formatted(thread.bank()), draft,
+				user, and use only figures from the facts.""".formatted(thread.bank())
+				+ language.verificationInstruction(), draft,
 				objectMapper.writeValueAsString(facts));
 		if (!verdict.approved()) {
 			log.info("Reply draft to {} rewritten by the verifier", thread.bank());

@@ -9,6 +9,34 @@ import org.junit.jupiter.api.Test;
 /** Which numbers count as said by the user. */
 class UserStatementsTest {
 
+	@Test
+	void recognizesMultilingualNumbersAndOriginalQuotes() {
+		UserStatements ru = UserStatements.from(List.of(), "Мой доход 5 тысяч евро, двое детей");
+		assertThat(ru.containsNumber("5000")).isTrue();
+		assertThat(ru.containsNumber("5001")).isFalse();
+		assertThat(ru.containsNumber("2")).isTrue();
+		assertThat(ru.containsQuote("Мой доход 5 тысяч евро")).isTrue();
+		assertThat(ru.containsQuote("My income is 5000 euros")).isFalse();
+		assertThat(UserStatements.from(List.of(), "пять тысяч евро").containsNumber("5000")).isTrue();
+		assertThat(UserStatements.from(List.of(), "два ребёнка").containsNumber("2")).isTrue();
+		assertThat(UserStatements.from(List.of(), "5\u202f000 евро").containsNumber("5000")).isTrue();
+		assertThat(UserStatements.from(List.of(), "5 tuhat eurot").containsNumber("5000")).isTrue();
+	}
+
+	@Test
+	void recognizesZeroAndUncertaintyWithoutConfusingOtherClauses() {
+		UserStatements ru = UserStatements.from(List.of(), "Кредитов нет, расходы примерно 600 евро, доход 5000 евро");
+		assertThat(ru.containsNumber("0")).isTrue();
+		assertThat(ru.hedged("расходы примерно 600 евро", "600")).isTrue();
+		assertThat(ru.hedged("доход 5000 евро", "5000")).isFalse();
+		assertThat(UserStatements.from(List.of("Кредитов нет"), "Доход 5000 евро").containsNumber("0")).isFalse();
+		assertThat(UserStatements.from(List.of(), "Ma arvan, et kulud on 600").hedged("kulud on 600", "600")).isTrue();
+		assertThat(UserStatements.from(List.of(), "Думаю, что доход 5000").hedged("доход 5000", "5000")).isTrue();
+		assertThat(UserStatements.from(List.of(), "Võib-olla 600").hedged("600", "600")).isTrue();
+		assertThat(UserStatements.from(List.of(), "Mul pole lapsi").containsNumber("0")).isTrue();
+	}
+
+
 	private static UserStatements said(String text) {
 		return UserStatements.from(List.of(), text);
 	}

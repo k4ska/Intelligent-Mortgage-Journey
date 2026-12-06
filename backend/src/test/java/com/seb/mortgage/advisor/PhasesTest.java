@@ -223,6 +223,20 @@ class PhasesTest {
 	}
 
 	@Test
+	void theBankPickerAcceptsEstonianAndRussianButNotAnExplicitRefusal() {
+		ready();
+		String et = "Soovin esitada kodulaenutaotluse";
+		String ru = "Я хочу подать заявку на жилищный кредит";
+		assertThat(tools(et).showBankPicker(et)).contains("bank picker is now shown");
+		assertThat(tools(ru).showBankPicker(ru)).contains("bank picker is now shown");
+		int before = events.size();
+		assertThat(tools("Я не хочу подать заявку").showBankPicker("подать заявку")).startsWith("Not shown");
+		assertThat(tools("Ma ei soovi esitada kodulaenutaotlust").showBankPicker("esitada kodulaenutaotlust")).startsWith("Not shown");
+		assertThat(tools("У меня есть 5000 евро").showBankPicker("подать заявку")).startsWith("Not shown");
+		assertThat(events).hasSize(before);
+	}
+
+	@Test
 	void theBankPickerOnlyOpensWhenTheUserAsks() {
 		ready();
 		String said = "almost, its actually 2450 since my raise last month";

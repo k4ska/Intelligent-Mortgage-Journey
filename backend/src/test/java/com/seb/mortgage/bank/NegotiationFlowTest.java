@@ -222,6 +222,11 @@ class NegotiationFlowTest {
 		BankCatalogService.Bank seb = new BankCatalogService().find("seb");
 
 		assertThat(negotiator.byKeywords(seb, "Could you lower the margin?").asksForBetterOffer()).isTrue();
+		assertThat(negotiator.byKeywords(seb, "Kas madalam marginaal on võimalik?").asksForBetterOffer()).isTrue();
+		assertThat(negotiator.byKeywords(seb, "Можно ли снизить маржу?").asksForBetterOffer()).isTrue();
+		assertThat(negotiator.byKeywords(seb, "Какие документы нужны?").asksForBetterOffer()).isFalse();
+		assertThat(negotiator.byKeywords(seb, "Какие документы нужны?").questions())
+				.contains(NegotiationAgent.Question.DOCUMENTS);
 		assertThat(negotiator.byKeywords(seb, "What documents do you need?").asksForBetterOffer()).isFalse();
 		assertThat(negotiator.byKeywords(seb, "Swedbank offered less, can you match it?").mentionsCompetingOffer())
 				.isTrue();

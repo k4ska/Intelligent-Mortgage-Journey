@@ -27,7 +27,11 @@ import reactor.core.publisher.Flux;
 @RequestMapping("/api/inbox")
 public class InboxAssistController {
 
-	public record AssistRequest(String text) {}
+	public record AssistRequest(String text, String language) {
+		public AssistRequest(String text) {
+			this(text, null);
+		}
+	}
 
 	private final AdvisorOrchestrator orchestrator;
 	private final CurrentUser currentUser;
@@ -45,7 +49,8 @@ public class InboxAssistController {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "text is required");
 		}
 		try {
-			return ChatController.toSse(orchestrator.assist(currentUser.id(), threadId, request.text().trim()));
+			return ChatController.toSse(orchestrator.assist(currentUser.id(), threadId, request.text().trim(),
+					AdvisorLanguage.from(request.language())));
 		} catch (NoSuchElementException e) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such thread");
 		}

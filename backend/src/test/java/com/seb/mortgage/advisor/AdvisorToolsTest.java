@@ -27,6 +27,20 @@ import com.seb.mortgage.property.PropertyService;
 @SpringBootTest
 class AdvisorToolsTest {
 
+	@Test
+	void localizedFactsUseCanonicalValuesAndOriginalQuotes() {
+		userSaid = "Доход примерно 5000 евро, нет кредитов, нет кредитных карт, нет детей";
+		String note = tools().updateProfile(List.of(new FieldUpdate("netIncome", "5000", "Доход примерно 5000 евро")));
+		assertThat(note).contains("netIncome=5000", "saved as uncertain");
+		assertThat(profile.fields(userId)).extracting(f -> f.key() + "=" + f.value())
+				.contains("netIncome=5000", "monthlyDebtPayments=0", "creditCardLimits=0", "dependants=0");
+		userSaid = "Sissetulek on 5000 eurot";
+		tools().updateProfile(List.of(new FieldUpdate("netIncome", "5000", userSaid)));
+		assertThat(profile.fields(userId)).filteredOn(f -> f.key().equals("netIncome"))
+				.extracting(ProfileFieldView::status).containsExactly(ProfileField.Status.CONFIRMED);
+	}
+
+
 	@Autowired ProfileService profile;
 	@Autowired BankCatalogService banks;
 	@Autowired PropertyService property;

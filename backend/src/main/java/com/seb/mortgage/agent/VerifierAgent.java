@@ -33,6 +33,9 @@ public class VerifierAgent extends LlmSpecialistAgent {
             If the draft passes, answer approved true and leave rewrite null. Do not repeat
             the draft. If it fails any check, answer approved false and put a short, safe
             replacement in rewrite that keeps whatever was correct and drops or fixes the rest.
+            Preserve the language of the draft unless the task explicitly specifies a response
+            language. In that case check and use that language for the rewrite. Keep the same
+            JSON response format in every language.
             """;
 
     public VerifierAgent(ChatClient.Builder chatClientBuilder) {

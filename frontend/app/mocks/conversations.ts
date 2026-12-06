@@ -1,5 +1,7 @@
 import type { ChatMessage, ConversationSummary } from '~/types/api'
 import { mockChat, mockMe, mockReset } from '~/mocks/advisor'
+import type { Language } from '~/utils/copy'
+import { mockGreeting } from './advisorLanguage'
 
 // Keep mock chat history in the same browser-only storage as the existing mock API.
 // Profile, documents and the inbox remain account-scoped, just as in the real backend.
@@ -42,12 +44,14 @@ function summary(chat: SavedChat, activeId: string): ConversationSummary {
     createdAt: chat.createdAt, updatedAt: chat.updatedAt, active: chat.id === activeId,
   }
 }
-export function mockListConversations(): ConversationSummary[] {
+export function mockListConversations(selected: Language = 'en'): ConversationSummary[] {
+  mockChat(selected) // Persist the initial greeting before taking a history snapshot.
   const history = snapshot()
   return history.chats.map(chat => summary(chat, history.activeId))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
-export function mockNewConversation(): ConversationSummary {
+export function mockNewConversation(selected: Language = 'en'): ConversationSummary {
+  mockChat(selected)
   const history = snapshot()
   // Like the backend: a chat that is still just the greeting is reused, not duplicated.
   const current = history.chats.find(chat => chat.id === history.activeId)
@@ -55,7 +59,7 @@ export function mockNewConversation(): ConversationSummary {
   const now = new Date().toISOString()
   const chat: SavedChat = {
     id: crypto.randomUUID(), createdAt: now, updatedAt: now, nextId: 2,
-    messages: [{ id: 1, role: 'advisor', text: 'Hi, how can I help you?', createdAt: now, corrected: false }],
+    messages: [{ id: 1, role: 'advisor', text: mockGreeting(selected), createdAt: now, corrected: false }],
   }
   history.chats.push(chat)
   history.activeId = chat.id
@@ -71,7 +75,7 @@ export function mockSelectConversation(id: string): void {
   write(history)
   apply(selected)
 }
-export function mockResetConversations(): ChatMessage[] {
+export function mockResetConversations(selected: Language = 'en'): ChatMessage[] {
   localStorage.removeItem(storageKey())
-  return mockReset()
+  return mockReset(selected)
 }

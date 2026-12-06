@@ -130,6 +130,26 @@ class ChatHistoryTest {
 	}
 
 	@Test
+	void savesGreetingInCreationLanguageAndDoesNotTranslateHistory() throws Exception {
+		LoggedIn user = login();
+		String firstId = mapper.readTree(mvc.perform(get("/api/chat/conversations").param("language", "ru").session(user.session()))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get(0).path("id").asString();
+		mvc.perform(get("/api/chat").param("language", "en").session(user.session()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$[0].text").value("Здравствуйте! Чем могу помочь?"));
+		conversations.append(user.userId(), Message.Role.USER, "Hello");
+		mvc.perform(post("/api/chat/conversations").param("language", "et").session(user.session()))
+				.andExpect(status().isOk());
+		mvc.perform(get("/api/chat").param("language", "ru").session(user.session()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$[0].text").value("Tere! Kuidas saan sind aidata?"));
+		mvc.perform(post("/api/chat/conversations/{id}/select", firstId).session(user.session()))
+				.andExpect(status().isOk());
+		mvc.perform(get("/api/chat").param("language", "et").session(user.session()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$[0].text").value("Здравствуйте! Чем могу помочь?"));
+		mvc.perform(post("/api/chat/reset").param("language", "et").session(user.session()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$[0].text").value("Tere! Kuidas saan sind aidata?"));
+	}
+
+	@Test
 	void requiresAuthentication() throws Exception {
 		mvc.perform(get("/api/chat/conversations")).andExpect(status().isUnauthorized());
 		mvc.perform(post("/api/chat/conversations")).andExpect(status().isUnauthorized());

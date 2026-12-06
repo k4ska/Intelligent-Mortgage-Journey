@@ -324,7 +324,13 @@ POST /api/chat/reset                  -> start over (wipes ALL conversations, pr
 ```
 
 Triggers let the advisor react to things that happen outside the chat, through the same
-stream and code path.
+stream and code path. All four request bodies also accept an optional `language` (`en`,
+`et` or `ru`), as does the inbox assist request. Missing or unknown values default to
+English. The frontend captures the current browser preference when starting each request.
+The orchestrator uses a server-owned system note for that turn, including all act/reply
+rounds; the verifier receives the same response-language instruction. The note is not
+stored in conversation history or counted as a user statement. Tool arguments, quotes,
+financial data and SSE events keep their existing formats.
 
 ### Stream events (shared by the chat and the inbox assist)
 
@@ -374,7 +380,7 @@ POST /api/inbox/{threadId}/reply   { body }      -> the user's email + the bank'
                                                     while it waits)
 POST /api/inbox/{threadId}/accept  { emailId }   -> thread ACCEPTED, bank sends a
                                                     confirmation, other threads CLOSED
-POST /api/inbox/{threadId}/assist  (SSE) { text } -> the advisor next to the thread
+POST /api/inbox/{threadId}/assist  (SSE) { text, language? } -> the advisor next to the thread
 ```
 
 ### Kept from today

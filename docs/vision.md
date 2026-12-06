@@ -137,8 +137,10 @@ list to the user (for example, co-applicant documents only if there is a co-appl
 - **English, Estonian and Russian** user interface, with English as the default.
   Estonian is part of the original project plan, while Russian is included
   as an additional usability improvement. The selected language is remembered
-  in the browser. Advisor replies, bank emails and other generated content
-  are not automatically translated.
+  in the browser. New AI advisor replies and suggested bank replies use the
+  selected language. Previously saved messages are not automatically translated;
+  bank-side correspondence remains in its original language, apart from known
+  presentation-time UI templates.
 
 ### kv.ee listings (real, best effort)
 - When the user pastes a kv.ee link, the backend makes **one honest request** for that
@@ -197,7 +199,7 @@ story to demo.
 3. Comparing offers side by side.
 4. agentmail.to for real emails.
 5. The real Euribor value.
-6. Estonian and Russian language support for the user interface.
+6. Estonian and Russian language support for the user interface and AI advisor conversations.
 
 ## What we keep from the form-based version
 
